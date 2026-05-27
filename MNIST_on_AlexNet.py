@@ -2,51 +2,69 @@ import torch
 import torchvision
 
 
-#选择gpu还是cpu来训练
-device = "cuda:0"# if torch.cuda.is_available() else "cpu"
-#将图片转换成适用于网格的张量，并归一化
-transform = torchvision.transforms.Compose([torchvision.transforms.ToTensor(),torchvision.transforms.Normalize(mean = [0.5],std = [0.5])])
-
-x = torch.randint(1, 100, (100, 100))
-
-# Checking the device name:
-# Should return 'cpu' by default
-print(x.device)
-
 #下载数据集
 path = 'D:\\ai_learning\\materials\\MNIST'
 train_Data = torchvision.datasets.MNIST(path,train = True,transform = torchvision.transforms.ToTensor(),download = True)
 test_Data = torchvision.datasets.MNIST(path,train = False,transform = torchvision.transforms.ToTensor())
 
+#选择gpu还是cpu来训练
+device = "cuda:0"# if torch.cuda.is_available() else "cpu"
+#将图片转换成适用于网格的张量，并归一化
+transform = torchvision.transforms.Compose([torchvision.transforms.ToTensor(),torchvision.transforms.Normalize(mean = [0.5],std = [0.5])])
+
+
 #构建数据集和测试集的dataloader
 train_DataLoader = torch.utils.data.DataLoader(dataset = train_Data,batch_size = 64, shuffle = True)
 test_DataLoader = torch.utils.data.DataLoader(dataset = test_Data,batch_size = 64, shuffle=False)
 
-print(train_DataLoader)
-#定义 LeNet-5 model
-class LeNet5(torch.nn.Module):
-    def __init__(self):
-        super(LeNet5, self).__init__()
-        self.conv1 = torch.nn.Conv2d(1, 6, kernel_size=5)#第一卷积层：输入1通道（灰度图像），输出6通道，卷积核大小为5x5
-        self.pool1 = torch.nn.MaxPool2d(kernel_size=2, stride=2)#第一池化层：最大池化，池化窗口大小为2x2，步幅为2
-        self.conv2 = torch.nn.Conv2d(6, 16, kernel_size=5)#第二卷积层：输入6通道，输出16通道，卷积核大小为5x5
-        self.pool2 = torch.nn.MaxPool2d(kernel_size=2, stride=2)#第二池化层：最大池化，池化窗口大小为2x2，步幅为2
-        self.fc1 = torch.nn.Linear(16 * 4 * 4, 120)#第一个全连接层：输入维度是16*4*4，输出维度是120
-        self.fc2 = torch.nn.Linear(120, 84)#第二个全连接层：输入维度是120，输出维度是84
-        self.fc3 = torch.nn.Linear(84, 10)#第三个全连接层：输入维度是84，输出维度是10，对应10个类别
+#定义 AlexNet (simplified) model
+class AlexNet(torch.nn.Module):
+    def __init__(self, width_mult=1):
+        super(AlexNet, self).__init__()
+        self.layer1 = torch.nn.Sequential(#简化的alexnet，输入非原论文中224*224*3rgb图像，而是选用MNIST数据集的28*28*1灰度图像
+            torch.nn.Conv2d(1, 32, kernel_size=3, padding=1),#32个3*3卷积核，边源像素延申1，保持大小不变
+            torch.nn.MaxPool2d(kernel_size=2, stride=2),#最大池化池化核2*2,步长2 
+            torch.nn.ReLU(inplace=True),
+        )
+        self.layer2 = torch.nn.Sequential(
+            torch.nn.Conv2d(32, 64, kernel_size=3, padding=1), # 64*14*14
+            torch.nn.MaxPool2d(kernel_size=2, stride=2), # 64*7*7
+            torch.nn.ReLU(inplace=True),
+            )
+
+        self.layer3 = torch.nn.Sequential(
+            torch.nn.Conv2d(64, 128, kernel_size=3, padding=1), # 128*7*7
+            )
+        self.layer4 = torch.nn.Sequential(
+            torch.nn.Conv2d(128, 256, kernel_size=3, padding=1), # 256*7*7
+            )
+ 
+        self.layer5 = torch.nn.Sequential(
+            torch.nn.Conv2d(256, 256, kernel_size=3, padding=1), # 256*7*7
+            torch.nn.MaxPool2d(kernel_size=3, stride=2), # 256*3*3
+            torch.nn.ReLU(inplace=True),
+            )
+        self.fc1 = torch.nn.Linear(256*3*3, 1024)
+        self.fc2 = torch.nn.Linear(1024, 512)
+        self.fc3 = torch.nn.Linear(512, 10)
 
     def forward(self, x):
-        #前馈传播函数
-        x = self.pool1(torch.relu(self.conv1(x)))
-        x = self.pool2(torch.relu(self.conv2(x)))
-        x = x.view(-1, 16 * 4 * 4) #展平
-        x = torch.relu(self.fc1(x))
-        x = torch.relu(self.fc2(x))
-        x = self.fc3(x)
+        x = self.layer1(x)
+        x = self.layer2(x)
+        x = self.layer3(x)
+        x = self.layer4(x)
+        x = self.layer5(x)
+        x = x.view(-1, 256*3*3)#展平
+        x = self.fc1(x)
+        x = self.fc2(x)
+        x = self.fc3(x)123
         return x
 
+
+
+
 #定义损失函数
-net = LeNet5()
+net = AlexNet()
 criterion = torch.nn.CrossEntropyLoss()#交叉熵损失函数
 optimizer = torch.optim.Adam(net.parameters(), lr=0.001)#Adam优化器，学习率0.001
 
